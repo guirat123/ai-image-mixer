@@ -18,12 +18,14 @@ export default function DropZone({ id, label, value, onChange }) {
       try {
         const loaded = await loadImageFromFile(file)
         setError(null)
+        // Revoke the previous image's blob URL when replacing in-place.
+        if (value?.url) URL.revokeObjectURL(value.url)
         onChange?.({ id, ...loaded })
       } catch (err) {
         setError(err.message || 'Failed to load image.')
       }
     },
-    [id, onChange],
+    [id, onChange, value],
   )
 
   const onDrop = useCallback(

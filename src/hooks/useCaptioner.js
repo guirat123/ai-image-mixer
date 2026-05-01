@@ -11,33 +11,43 @@ const MODEL_ID = 'Xenova/vit-gpt2-image-captioning'
 
 export function useCaptioner() {
   const pipeRef = useRef(null)
+  const loadingPromiseRef = useRef(null)
   const [status, setStatus] = useState('idle') // idle | loading | ready | error
   const [progress, setProgress] = useState(0)
   const [error, setError] = useState(null)
 
-  const ensure = useCallback(async () => {
-    if (pipeRef.current) return pipeRef.current
+  const ensure = useCallback(() => {
+    if (pipeRef.current) return Promise.resolve(pipeRef.current)
+    if (loadingPromiseRef.current) return loadingPromiseRef.current
+
     setStatus('loading')
     setError(null)
-    try {
-      const { pipeline, env } = await import('@huggingface/transformers')
-      // Allow browser-cached models; disable local file lookup.
-      env.allowLocalModels = false
+    const promise = (async () => {
+      try {
+        const { pipeline, env } = await import('@huggingface/transformers')
+        // Allow browser-cached models; disable local file lookup.
+        env.allowLocalModels = false
 
-      const pipe = await pipeline('image-to-text', MODEL_ID, {
-        progress_callback: (p) => {
-          if (p?.progress != null) setProgress(p.progress)
-        },
-      })
-      pipeRef.current = pipe
-      setStatus('ready')
-      return pipe
-    } catch (err) {
-      console.error('[captioner] failed to load:', err)
-      setStatus('error')
-      setError(err?.message || 'Failed to load captioning model.')
-      throw err
-    }
+        const pipe = await pipeline('image-to-text', MODEL_ID, {
+          progress_callback: (p) => {
+            if (p?.progress != null) setProgress(p.progress)
+          },
+        })
+        pipeRef.current = pipe
+        setStatus('ready')
+        return pipe
+      } catch (err) {
+        console.error('[captioner] failed to load:', err)
+        setStatus('error')
+        setError(err?.message || 'Failed to load captioning model.')
+        // Allow a future retry by clearing the cached promise.
+        loadingPromiseRef.current = null
+        throw err
+      }
+    })()
+
+    loadingPromiseRef.current = promise
+    return promise
   }, [])
 
   const caption = useCallback(
